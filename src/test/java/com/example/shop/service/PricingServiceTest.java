@@ -1,5 +1,6 @@
 package com.example.shop.service;
 
+import com.example.shop.repository.FlashSaleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -7,13 +8,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
 
 class PricingServiceTest {
     private PricingService pricing;
 
     @BeforeEach
     void setUp() {
-        pricing = new PricingService();
+        pricing = new PricingService(mock(FlashSaleRepository.class));
         ReflectionTestUtils.setField(pricing, "shippingFee", new BigDecimal("300"));
         ReflectionTestUtils.setField(pricing, "freeThreshold", new BigDecimal("5000"));
     }
