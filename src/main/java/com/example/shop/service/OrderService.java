@@ -66,7 +66,7 @@ public class OrderService {
             orderItem.setOrder(order);
             orderItem.setProduct(product);
             orderItem.setProductName(product.getName());
-            orderItem.setUnitPrice(product.getPrice());
+            orderItem.setUnitPrice(pricing.unitPrice(product));
             orderItem.setQuantity(cartItem.getQuantity());
             order.getItems().add(orderItem);
             subtotal = subtotal.add(orderItem.getLineTotal());

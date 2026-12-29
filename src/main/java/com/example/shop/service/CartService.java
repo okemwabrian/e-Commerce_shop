@@ -100,10 +100,11 @@ public class CartService {
     private CartResponse toResponse(Cart cart) {
         List<CartItemResponse> lines = cart.getItems().stream().map(item -> {
             Product product = item.getProduct();
-            BigDecimal lineTotal = product.getPrice()
+            BigDecimal unitPrice = pricing.unitPrice(product);
+            BigDecimal lineTotal = unitPrice
                     .multiply(BigDecimal.valueOf(item.getQuantity()));
             return new CartItemResponse(product.getId(), product.getName(), product.getImageUrl(),
-                    product.getPrice(), item.getQuantity(), lineTotal, product.getStock());
+                    unitPrice, item.getQuantity(), lineTotal, product.getStock());
         }).toList();
         BigDecimal subtotal = lines.stream()
                 .map(CartItemResponse::lineTotal)

@@ -47,6 +47,11 @@ public class GlobalExceptionHandler {
                 "Someone changed this item at the same time. Please try again.", null);
     }
 
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ApiError> conflict(ConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> integrity(DataIntegrityViolationException ex) {
         return build(HttpStatus.CONFLICT,

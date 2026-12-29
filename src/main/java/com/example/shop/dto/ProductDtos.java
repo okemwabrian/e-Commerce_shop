@@ -1,6 +1,7 @@
 package com.example.shop.dto;
 
 import com.example.shop.model.Category;
+import com.example.shop.model.FlashSale;
 import com.example.shop.model.Product;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -36,14 +37,30 @@ public final class ProductDtos {
             String imageUrl,
             Long categoryId,
             String categoryName,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            BigDecimal salePrice,
+            BigDecimal originalPrice,
+            Integer discountPercent,
+            LocalDateTime flashSaleEndsAt,
+            String flashSaleBadgeText,
+            String flashSaleStyle
     ) {
         public static ProductResponse from(Product product) {
+            return from(product, null);
+        }
+
+        public static ProductResponse from(Product product, FlashSale sale) {
             Category category = product.getCategory();
             return new ProductResponse(product.getId(), product.getName(), product.getDescription(),
                     product.getPrice(), product.getStock(), product.getBrand(), product.getImageUrl(),
                     category == null ? null : category.getId(),
-                    category == null ? null : category.getName(), product.getCreatedAt());
+                    category == null ? null : category.getName(), product.getCreatedAt(),
+                    sale == null ? null : sale.getSalePrice(),
+                    sale == null ? null : sale.getOriginalPrice(),
+                    sale == null ? null : sale.getDiscountPercent(),
+                    sale == null ? null : sale.getEndsAt(),
+                    sale == null ? null : sale.getBadgeText(),
+                    sale == null ? null : sale.getHighlightStyle());
         }
     }
 

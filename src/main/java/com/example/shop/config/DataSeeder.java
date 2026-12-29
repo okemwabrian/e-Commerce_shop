@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
+@Profile({"default", "dev"})
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "shop.seed.enabled", havingValue = "true")
 public class DataSeeder implements CommandLineRunner {
@@ -39,23 +41,26 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        seedAdmin();
+        seedUserIfMissing(adminEmail, "Shop Admin", adminPassword, Role.ADMIN);
+        seedUserIfMissing("okemwabrian1350@gmail.com", "Brian Okemwa", "1417", Role.ADMIN);
+        seedUserIfMissing("sheila@gmail.com", "Sheila", "1417", Role.CUSTOMER);
         Map<String, List<String>> categoryTree = categoryTree();
         seedCategories(categoryTree);
         seedProducts();
     }
 
-    private void seedAdmin() {
-        String email = adminEmail.trim().toLowerCase();
+    private void seedUserIfMissing(String rawEmail, String fullName, String rawPassword, Role role) {
+        String email = rawEmail.trim().toLowerCase();
         if (users.existsByEmail(email)) {
             return;
         }
-        AppUser admin = new AppUser();
-        admin.setFullName("Shop Admin");
-        admin.setEmail(email);
-        admin.setPassword(encoder.encode(adminPassword));
-        admin.setRole(Role.ADMIN);
-        users.save(admin);
+        AppUser user = new AppUser();
+        user.setFullName(fullName);
+        user.setEmail(email);
+        user.setPassword(encoder.encode(rawPassword));
+        user.setRole(role);
+        user.setEnabled(true);
+        users.save(user);
     }
 
     private Map<String, List<String>> categoryTree() {

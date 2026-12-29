@@ -183,7 +183,9 @@ Access: **Public** requires no token; **User** requires a valid login; **Agent**
 | Categories | `GET /api/categories` | Public |
 | Category management | `POST /api/categories`, `PUT /api/categories/{id}`, `DELETE /api/categories/{id}` | Admin |
 | Products | `GET /api/products` (query: `q`, `categoryId`, `minPrice`, `maxPrice`, `sort`, `page`, `size`), `GET /api/products/{id}`, `GET /api/products/suggestions?q=` | Public |
-| Product management | `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` | Admin |
+| Product management | `GET /api/admin/products`, `GET /api/admin/products/{id}`, `POST /api/admin/products`, `PUT /api/admin/products/{id}`, `DELETE /api/admin/products/{id}` | Admin |
+| Flash sales | `GET /api/flash-sales/active` | Public |
+| Flash sale management | `GET /api/admin/flash-sales`, `POST /api/admin/flash-sales`, `PUT /api/admin/flash-sales/{id}`, `PATCH /api/admin/flash-sales/{id}/toggle`, `DELETE /api/admin/flash-sales/{id}` | Admin |
 | Cart | `GET /api/cart`, `POST /api/cart/items`, `PUT /api/cart/items/{productId}`, `DELETE /api/cart/items/{productId}`, `DELETE /api/cart` | User |
 | Wishlist | `GET /api/wishlist`, `POST /api/wishlist/{productId}`, `DELETE /api/wishlist/{productId}`, `POST /api/wishlist/{productId}/move-to-cart` | User |
 | Recently viewed | `GET /api/recently-viewed`, `DELETE /api/recently-viewed` | User |
@@ -198,6 +200,10 @@ Access: **Public** requires no token; **User** requires a valid login; **Agent**
 | Chat and inbox | `GET /api/chat/history`, `GET /api/inbox/summary` | User |
 | Agent chat | `GET /api/admin/chat/conversations`, `GET /api/admin/chat/{customerId}` | Agent |
 | WhatsApp | `GET /api/whatsapp/support-link`, `GET /api/whatsapp/share-product/{id}` | Public |
+
+Admin product create and update accept JSON as before, or `multipart/form-data` with the product fields, an optional `image` file (JPEG, PNG, WebP, or GIF; up to 5 MB), and/or an `imageUrl`. Uploaded product images are served from `/uploads/products/`; deleting or replacing an uploaded image removes its local file. Deleting a product referenced by an order or cart returns `409 Conflict`.
+
+Link a flash sale to a product with `productId`. Missing title, description, original price, and image URL default from that product; the target URL defaults to `/products/{productId}`. Active overlapping sales for the same product are rejected. Active sale prices and discounts are included in public product responses and used for cart and checkout pricing.
 
 Order status values are `PENDING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, and **`CANCELED`**. The API uses the single-L spelling.
 

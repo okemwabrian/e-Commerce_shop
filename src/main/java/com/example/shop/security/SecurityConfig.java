@@ -65,6 +65,8 @@ public class SecurityConfig {
                                 "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/legal/**", "/api/support/faqs",
                                 "/api/support/contact").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/flash-sales/active").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/whatsapp/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/**",
                                 "/api/categories/**").permitAll()
