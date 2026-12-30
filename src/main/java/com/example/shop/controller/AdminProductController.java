@@ -10,11 +10,13 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,8 +50,9 @@ public class AdminProductController {
     @ResponseStatus(HttpStatus.CREATED)
     public ProductResponse createMultipart(
             @Valid @ModelAttribute ProductRequest request,
-            @RequestPart(value = "image", required = false) MultipartFile image) {
-        return productService.createForAdmin(request, image);
+            @RequestPart(value = "image", required = false) MultipartFile image,
+            @RequestPart(value = "images", required = false) List<MultipartFile> images) {
+        return productService.createForAdmin(request, image, images);
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -62,8 +65,30 @@ public class AdminProductController {
     public ProductResponse updateMultipart(
             @PathVariable Long id,
             @Valid @ModelAttribute ProductRequest request,
-            @RequestPart(value = "image", required = false) MultipartFile image) {
-        return productService.updateForAdmin(id, request, image);
+            @RequestPart(value = "image", required = false) MultipartFile image,
+            @RequestPart(value = "images", required = false) List<MultipartFile> images) {
+        return productService.updateForAdmin(id, request, image, images);
+    }
+
+    @PostMapping(value = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductResponse addImages(
+            @PathVariable Long id,
+            @RequestPart(value = "image", required = false) MultipartFile image,
+            @RequestPart(value = "images", required = false) List<MultipartFile> images,
+            @RequestParam(value = "imageUrls", required = false) List<String> imageUrls,
+            @RequestParam(value = "imageUrl", required = false) String imageUrl) {
+        return productService.addImages(id, image, images, imageUrls, imageUrl);
+    }
+
+    @DeleteMapping("/{id}/images/{imageId}")
+    public ProductResponse deleteImage(@PathVariable Long id, @PathVariable Long imageId) {
+        return productService.deleteImage(id, imageId);
+    }
+
+    @PatchMapping("/{id}/images/{imageId}/primary")
+    public ProductResponse setPrimaryImage(@PathVariable Long id, @PathVariable Long imageId) {
+        return productService.setPrimaryImage(id, imageId);
     }
 
     @DeleteMapping("/{id}")

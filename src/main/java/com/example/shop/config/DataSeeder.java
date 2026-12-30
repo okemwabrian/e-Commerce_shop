@@ -3,6 +3,7 @@ package com.example.shop.config;
 import com.example.shop.model.AppUser;
 import com.example.shop.model.Category;
 import com.example.shop.model.Product;
+import com.example.shop.model.ProductImage;
 import com.example.shop.model.Role;
 import com.example.shop.repository.AppUserRepository;
 import com.example.shop.repository.CategoryRepository;
@@ -129,8 +130,15 @@ public class DataSeeder implements CommandLineRunner {
         product.setPrice(new BigDecimal(price));
         product.setStock(stock);
         product.setDescription(description);
-        product.setImageUrl("https://placehold.co/600x400?text=" + name.replace(" ", "+"));
+        String imageUrl = "https://placehold.co/600x400?text=" + name.replace(" ", "+");
+        product.setImageUrl(imageUrl);
         product.setCategory(categories.findBySlug(slug).orElseThrow());
+        ProductImage image = new ProductImage();
+        image.setProduct(product);
+        image.setUrl(imageUrl);
+        image.setDisplayOrder(0);
+        image.setPrimary(true);
+        product.getImages().add(image);
         products.save(product);
     }
 }

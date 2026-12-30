@@ -10,43 +10,24 @@ import com.example.shop.model.Product;
 import com.example.shop.repository.FlashSaleRepository;
 import com.example.shop.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class FlashSaleService {
-    private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     private static final String FLASH_SALES_SUBDIR = "flash-sales";
-    private static final String PUBLIC_URL_PREFIX = "/uploads/flash-sales/";
-    private static final Map<String, String> ALLOWED_MIME_TYPES = Map.of(
-            "image/jpeg", ".jpg",
-            "image/png", ".png",
-            "image/webp", ".webp",
-            "image/gif", ".gif"
-    );
 
     private final FlashSaleRepository flashSales;
     private final ProductRepository products;
-
-    @Value("${app.upload.dir:./uploads}")
-    private String uploadBaseDir;
+    private final ImageStorageService imageStorage;
 
     @Transactional(readOnly = true)
     public List<FlashSaleResponse> listActive() {
@@ -70,7 +51,7 @@ public class FlashSaleService {
         validateSale(sale, null);
 
         if (image != null && !image.isEmpty()) {
-            sale.setImageUrl(storeImage(image));
+            sale.setImageUrl(imageStorage.store(image, FLASH_SALES_SUBDIR));
         }
 
         return FlashSaleResponse.from(flashSales.save(sale));
@@ -85,14 +66,14 @@ public class FlashSaleService {
         validateSale(sale, id);
 
         if (image != null && !image.isEmpty()) {
-            sale.setImageUrl(storeImage(image));
+            sale.setImageUrl(imageStorage.store(image, FLASH_SALES_SUBDIR));
         } else if (hasText(request.imageUrl())) {
             sale.setImageUrl(request.imageUrl().trim());
         }
 
         FlashSaleResponse response = FlashSaleResponse.from(flashSales.saveAndFlush(sale));
         if (!Objects.equals(previousImageUrl, sale.getImageUrl())) {
-            deleteLocalImageIfOwned(previousImageUrl);
+            imageStorage.deleteIfOwned(previousImageUrl, FLASH_SALES_SUBDIR);
         }
         return response;
     }
@@ -113,7 +94,7 @@ public class FlashSaleService {
         String imageUrl = sale.getImageUrl();
         flashSales.delete(sale);
         flashSales.flush();
-        deleteLocalImageIfOwned(imageUrl);
+        imageStorage.deleteIfOwned(imageUrl, FLASH_SALES_SUBDIR);
     }
 
     private FlashSale findOrThrow(Long id) {
@@ -214,60 +195,6 @@ public class FlashSaleService {
         }
         return products.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
-    }
-
-    private String storeImage(MultipartFile file) {
-        if (file.getSize() > MAX_IMAGE_BYTES) {
-            throw new BadRequestException("Image size must not exceed 5 MB");
-        }
-        String contentType = file.getContentType();
-        String ext = contentType == null ? null : ALLOWED_MIME_TYPES.get(contentType.toLowerCase());
-        if (ext == null) {
-            throw new BadRequestException(
-                    "Invalid image type. Allowed types: jpeg, png, webp, gif");
-        }
-
-        Path targetDir = flashSalesDir();
-        String filename = UUID.randomUUID() + ext;
-        Path targetFile = targetDir.resolve(filename).normalize();
-        if (!targetFile.startsWith(targetDir)) {
-            throw new BadRequestException("Invalid image path");
-        }
-
-        try {
-            Files.createDirectories(targetDir);
-            try (InputStream in = file.getInputStream()) {
-                Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException ex) {
-            throw new IllegalStateException("Failed to store flash sale image", ex);
-        }
-
-        return PUBLIC_URL_PREFIX + filename;
-    }
-
-    private void deleteLocalImageIfOwned(String imageUrl) {
-        if (imageUrl == null || !imageUrl.startsWith(PUBLIC_URL_PREFIX)) {
-            return;
-        }
-        String filename = imageUrl.substring(PUBLIC_URL_PREFIX.length());
-        if (filename.isBlank() || filename.contains("/") || filename.contains("\\")) {
-            return;
-        }
-        Path targetDir = flashSalesDir();
-        Path file = targetDir.resolve(filename).normalize();
-        if (!file.startsWith(targetDir)) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException ignored) {
-            // Best-effort cleanup; do not fail DB transaction if file deletion fails
-        }
-    }
-
-    private Path flashSalesDir() {
-        return Paths.get(uploadBaseDir, FLASH_SALES_SUBDIR).toAbsolutePath().normalize();
     }
 
     private boolean hasText(String value) {

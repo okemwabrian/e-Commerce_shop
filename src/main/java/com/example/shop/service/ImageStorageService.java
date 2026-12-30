@@ -1,6 +1,7 @@
 package com.example.shop.service;
 
 import com.example.shop.exception.BadRequestException;
+import com.example.shop.exception.FileStorageException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -54,7 +55,7 @@ public class ImageStorageService {
                 Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException ex) {
-            throw new IllegalStateException("Failed to store image", ex);
+            throw new FileStorageException("Failed to store image", ex);
         }
 
         return publicPrefix(subdir) + filename;

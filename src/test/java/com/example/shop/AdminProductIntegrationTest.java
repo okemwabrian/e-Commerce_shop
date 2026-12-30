@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -177,6 +178,16 @@ class AdminProductIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
 
+        mvc.perform(post("/api/admin/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"","price":-1,"stock":-1,"categoryId":%d}
+                                """.formatted(categoryId))
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Validation failed:")))
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+
         mvc.perform(multipart("/api/admin/products")
                         .file(new MockMultipartFile("image", "large.png", "image/png",
                                 new byte[5 * 1024 * 1024 + 1]))
@@ -190,6 +201,108 @@ class AdminProductIntegrationTest {
         mvc.perform(delete("/api/admin/products/" + id)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void productSupportsMultipleImagesAndPrimaryImageManagement() throws Exception {
+        MvcResult created = mvc.perform(multipart("/api/admin/products")
+                        .file(multiImage("created.png", "image/png"))
+                        .param("name", "Multi image product")
+                        .param("description", "Details")
+                        .param("price", "9.99")
+                        .param("stock", "2")
+                        .param("brand", "Example")
+                        .param("categoryId", categoryId.toString())
+                        .param("imageUrls", "https://example.test/created-url.png")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.images.length()").value(2))
+                .andReturn();
+        long productId = ((Number) JsonPath.read(
+                created.getResponse().getContentAsString(), "$.id")).longValue();
+
+        MvcResult added = mvc.perform(multipart(
+                                "/api/admin/products/" + productId + "/images")
+                        .file(multiImage("first.png", "image/png"))
+                        .file(multiImage("second.webp", "image/webp"))
+                        .param("imageUrls", "https://example.test/third.png")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.images.length()").value(5))
+                .andExpect(jsonPath("$.images[0].displayOrder").value(0))
+                .andExpect(jsonPath("$.images[0].isPrimary").value(true))
+                .andReturn();
+
+        String addedBody = added.getResponse().getContentAsString();
+        long secondaryImageId = ((Number) JsonPath.read(addedBody, "$.images[4].id"))
+                .longValue();
+        String secondaryImageUrl = JsonPath.read(addedBody, "$.images[4].url");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/admin/products/" + productId + "/images/"
+                                + secondaryImageId + "/primary")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imageUrl").value(secondaryImageUrl))
+                        .andExpect(jsonPath("$.images[4].isPrimary").value(true));
+
+        mvc.perform(get("/api/products/" + productId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images.length()").value(5))
+                .andExpect(jsonPath("$.imageUrl").value(secondaryImageUrl));
+
+        mvc.perform(delete("/api/admin/products/" + productId + "/images/"
+                        + secondaryImageId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images.length()").value(4))
+                .andExpect(jsonPath("$.imageUrl", startsWith("/uploads/products/")))
+                .andExpect(jsonPath("$.images[0].isPrimary").value(true));
+    }
+
+    @Test
+    void productImageCountCannotExceedFifteen() throws Exception {
+        String body = """
+                {"name":"Image limit product","price":9.99,"stock":2,"categoryId":%d}
+                """.formatted(categoryId);
+        MvcResult created = mvc.perform(post("/api/admin/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long productId = ((Number) JsonPath.read(
+                created.getResponse().getContentAsString(), "$.id")).longValue();
+
+        String[] imageUrls = java.util.stream.IntStream.range(0, 15)
+                .mapToObj(index -> "https://example.test/image-" + index + ".png")
+                .toArray(String[]::new);
+        mvc.perform(multipart("/api/admin/products/" + productId + "/images")
+                        .param("imageUrls", imageUrls)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.images.length()").value(15));
+
+        mvc.perform(multipart("/api/admin/products/" + productId + "/images")
+                        .file(multiImage("sixteenth.png", "image/png"))
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("no more than 15 images")));
+    }
+
+    @Test
+    void frontendOriginCanSendCredentialedMultipartPreflight() throws Exception {
+        mvc.perform(options("/api/admin/products")
+                        .header("Origin", "https://shoplin.netlify.app")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "authorization,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Access-Control-Allow-Origin",
+                                "https://shoplin.netlify.app"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Access-Control-Allow-Credentials", "true"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Access-Control-Allow-Methods", containsString("POST")));
     }
 
     @Test
@@ -218,6 +331,10 @@ class AdminProductIntegrationTest {
 
     private MockMultipartFile image(String filename, String contentType) {
         return new MockMultipartFile("image", filename, contentType, new byte[]{1, 2, 3});
+    }
+
+    private MockMultipartFile multiImage(String filename, String contentType) {
+        return new MockMultipartFile("images", filename, contentType, new byte[]{1, 2, 3});
     }
 
     private String createToken(Role role) {

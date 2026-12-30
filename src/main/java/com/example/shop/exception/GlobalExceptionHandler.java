@@ -7,13 +7,17 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -30,10 +34,37 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> validation(MethodArgumentNotValidException ex) {
-        Map<String, String> errors = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(error -> errors.put(error.getField(), error.getDefaultMessage()));
-        return build(HttpStatus.BAD_REQUEST, "Validation failed", errors);
+        return validationFields(ex.getBindingResult().getFieldErrors().stream()
+                .collect(Collectors.toMap(error -> error.getField(),
+                        error -> error.getDefaultMessage() == null
+                                ? "is invalid" : error.getDefaultMessage(),
+                        (first, next) -> first, LinkedHashMap::new)));
+    }
+
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<ApiError> binding(BindException ex) {
+        return validationFields(ex.getBindingResult().getFieldErrors().stream()
+                .collect(Collectors.toMap(error -> error.getField(),
+                        error -> error.getDefaultMessage() == null
+                                ? "is invalid" : error.getDefaultMessage(),
+                        (first, next) -> first, LinkedHashMap::new)));
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> missingPart(MissingServletRequestPartException ex) {
+        return build(HttpStatus.BAD_REQUEST,
+                "Required multipart part '" + ex.getRequestPartName() + "' is missing", null);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> uploadTooLarge(MaxUploadSizeExceededException ex) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE,
+                "Uploaded file or request exceeds the allowed size", null);
+    }
+
+    @ExceptionHandler(FileStorageException.class)
+    public ResponseEntity<ApiError> fileStorage(FileStorageException ex) {
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), null);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -73,5 +104,14 @@ public class GlobalExceptionHandler {
         ApiError apiError = new ApiError(status.value(), status.getReasonPhrase(), message,
                 LocalDateTime.now(), fields);
         return ResponseEntity.status(status).body(apiError);
+    }
+
+    private ResponseEntity<ApiError> validationFields(Map<String, String> errors) {
+        String details = errors.entrySet().stream()
+                .map(entry -> entry.getKey() + " " + entry.getValue())
+                .collect(Collectors.joining(", "));
+        return build(HttpStatus.BAD_REQUEST,
+                details.isEmpty() ? "Validation failed" : "Validation failed: " + details,
+                errors);
     }
 }
