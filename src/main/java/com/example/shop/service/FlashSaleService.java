@@ -112,10 +112,8 @@ public class FlashSaleService {
         if (sale.getSalePrice() == null || sale.getSalePrice().signum() < 0) {
             throw new BadRequestException("salePrice must be zero or greater");
         }
-        if (sale.getEndsAt() == null) {
-            throw new BadRequestException("endsAt is required");
-        }
-        if (sale.getStartsAt() != null && !sale.getEndsAt().isAfter(sale.getStartsAt())) {
+        if (sale.getStartsAt() != null && sale.getEndsAt() != null
+                && !sale.getEndsAt().isAfter(sale.getStartsAt())) {
             throw new BadRequestException("endsAt must be after startsAt");
         }
         if (sale.getSalePrice().compareTo(sale.getOriginalPrice()) > 0) {
@@ -127,12 +125,23 @@ public class FlashSaleService {
     }
 
     private void validateNoOverlap(FlashSale sale, Long excludedId) {
-        if (sale.getProductId() != null
-                && flashSales.existsOverlappingActiveProductSale(
-                sale.getProductId(), sale.getStartsAt(), sale.getEndsAt(), excludedId)) {
+        if (sale.getProductId() != null && flashSales
+                .findByProductIdAndActiveTrue(sale.getProductId()).stream()
+                .filter(existing -> !Objects.equals(existing.getId(), excludedId))
+                .anyMatch(existing -> overlaps(existing, sale))) {
             throw new ConflictException(
                     "An active flash sale already overlaps this product's sale period.");
         }
+    }
+
+    private boolean overlaps(FlashSale existing, FlashSale candidate) {
+        boolean existingEndsAfterCandidateStarts = candidate.getStartsAt() == null
+                || existing.getEndsAt() == null
+                || !existing.getEndsAt().isBefore(candidate.getStartsAt());
+        boolean existingStartsBeforeCandidateEnds = candidate.getEndsAt() == null
+                || existing.getStartsAt() == null
+                || !existing.getStartsAt().isAfter(candidate.getEndsAt());
+        return existingEndsAfterCandidateStarts && existingStartsBeforeCandidateEnds;
     }
 
     private void applyFields(FlashSale sale, FlashSaleRequest request, Product product,

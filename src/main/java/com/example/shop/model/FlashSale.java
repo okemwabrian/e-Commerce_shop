@@ -51,7 +51,6 @@ public class FlashSale {
 
     private LocalDateTime startsAt;
 
-    @Column(nullable = false)
     private LocalDateTime endsAt;
 
     private boolean active = true;

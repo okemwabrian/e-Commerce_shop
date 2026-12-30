@@ -341,7 +341,6 @@ class FlashSaleIntegrationTest {
         mvc.perform(multipart("/api/admin/flash-sales")
                         .param("productId", product.getId().toString())
                         .param("salePrice", "70.00")
-                        .param("startsAt", startsAt)
                         .param("endsAt", endsAt)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isConflict())
@@ -355,5 +354,58 @@ class FlashSaleIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.discountPercent").value(50));
+    }
+
+    @Test
+    void unboundedFlashSaleDatesWorkForCreateUpdateAndOverlapChecks() throws Exception {
+        Category category = new Category();
+        category.setName("Unbounded flash sale products");
+        category.setSlug("unbounded-flash-sale-" + UUID.randomUUID());
+        category = categories.save(category);
+
+        Product product = new Product();
+        product.setName("Unbounded product");
+        product.setPrice(new BigDecimal("100.00"));
+        product.setStock(2);
+        product.setCategory(category);
+        product = products.save(product);
+
+        MvcResult create = mvc.perform(multipart("/api/admin/flash-sales")
+                        .param("productId", product.getId().toString())
+                        .param("salePrice", "80.00")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.startsAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.endsAt").value(org.hamcrest.Matchers.nullValue()))
+                .andReturn();
+        long saleId = ((Number) JsonPath.read(
+                create.getResponse().getContentAsString(), "$.id")).longValue();
+
+        mvc.perform(multipart(HttpMethod.PUT, "/api/admin/flash-sales/" + saleId)
+                        .param("productId", product.getId().toString())
+                        .param("salePrice", "75.00")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.startsAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.endsAt").value(org.hamcrest.Matchers.nullValue()));
+
+        mvc.perform(get("/api/flash-sales/active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(get("/api/products/" + product.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.salePrice").value(75.0));
+
+        LocalDateTime now = LocalDateTime.now();
+        mvc.perform(multipart("/api/admin/flash-sales")
+                        .param("productId", product.getId().toString())
+                        .param("salePrice", "70.00")
+                        .param("startsAt", now.minusHours(1)
+                                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                        .param("endsAt", now.plusHours(1)
+                                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("already overlaps")));
     }
 }

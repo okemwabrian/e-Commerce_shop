@@ -26,7 +26,7 @@ public final class FlashSaleDtos {
             String badgeText,
             String highlightStyle,
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startsAt,
-            @NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endsAt,
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endsAt,
             Boolean active,
             @PositiveOrZero Integer displayOrder
     ) {
